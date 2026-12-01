@@ -54,7 +54,7 @@ def scene(target, name, angle, cover):
     frame = np.full((height, width, 3), (140, 151, 158), np.uint8)
     for row in range(0, height, 71):
         cv2.line(frame, (0, row), (width, row + 18), (117, 125, 131), 2)
-    # Unrelated edges and text compete for descriptors in every condition.
+    # 모든 조건에 같은 배경 무늬와 글자를 남겨 표적이 없는 장면에서도 오검출을 확인한다.
     cv2.circle(frame, (40, 52), 21, (88, 93, 96), 4, cv2.LINE_AA)
     cv2.putText(frame, "DESK 42", (425, 419), cv2.FONT_HERSHEY_SIMPLEX,
                 0.7, (59, 62, 65), 2, cv2.LINE_AA)
@@ -69,13 +69,13 @@ def scene(target, name, angle, cover):
     corners = np.float32([(0, 0), (w - 1, 0), (w - 1, h - 1), (0, h - 1)])
     polygon = cv2.transform(corners[None], pose)[0]
     if cover:
-        # All covers are front views. Keep exactly round(w * cover) covered columns.
+        # 정면 라벨의 왼쪽부터 전체 높이를 가리므로 가린 너비의 비율이 면적 비율과 같다.
         x, y = np.rint(polygon[0]).astype(int)
         frame[y:y+h, x:x+round(w * cover)] = (110, 111, 111)
     if name == "dim":
         frame = cv2.convertScaleAbs(frame, alpha=0.35)
     if name == "glare":
-        # A local saturation gradient washes out edges on the label.
+        # 강한 빛으로 일부 픽셀이 흰색에 포화되면 라벨의 무늬도 함께 사라진다.
         rows, cols = np.ogrid[:height, :width]
         strength = np.exp(-((cols - 255) ** 2 / 125 ** 2 +
                             (rows - 225) ** 2 / 100 ** 2))
@@ -104,6 +104,7 @@ def main():
             "condition": name, "reference_points": matcher.reference_points,
             "scene_points": match.scene_points, "ratio_matches": match.ratio_matches,
             "inliers": match.inliers,
+            # 등록 특징점 중 장면에서 같은 평면 변환을 따르는 대응점을 찾은 비율이다.
             "match_rate_pct": round(100 * match.inliers / matcher.reference_points, 2),
             "found": int(match.found), "mean_corner_error_px": corner_error,
         })

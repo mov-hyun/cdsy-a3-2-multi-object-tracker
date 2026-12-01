@@ -28,8 +28,8 @@ def hungarian_assignment(costs):
     if not allowed.any():
         return []
 
-    # Valid edges are scaled to [0, 1]. A forbidden edge then costs more
-    # than any possible difference between two equally large valid matchings.
+    # 허용된 쌍의 비용을 0~1로 맞추면 그 합은 최대 rows다. 금지된 쌍에 rows+1을
+    # 부과해 유효한 쌍을 최대한 많이 연결하고, 개수가 같으면 총비용이 작은 조합을 고른다.
     values = costs[allowed]
     scale = max(1.0, abs(values.min()), abs(values.max()))
     scaled = values / scale
@@ -41,7 +41,7 @@ def hungarian_assignment(costs):
     col_potential = np.zeros(cols + 1)
     owner = np.zeros(cols + 1, dtype=int)
     for row in range(1, rows + 1):
-        # Column zero is a sentinel for the new, initially unmatched row.
+        # 0번 열은 아직 짝이 없는 행의 탐색 출발점이다.
         owner[0] = row
         col = 0
         visited = np.zeros(cols + 1, dtype=bool)
@@ -62,6 +62,7 @@ def hungarian_assignment(costs):
             col_potential[visited] -= step
             slack[candidates] -= step
 
+        # 빈 열을 찾으면 경로를 거슬러 기존 짝을 재배치하고 새 행까지 연결한다.
         while col:
             parent = previous[col]
             owner[col] = owner[parent]
@@ -76,6 +77,7 @@ def hungarian_assignment(costs):
 
 
 def _greedy_assignment(costs):
+    # 비용이 낮은 쌍부터 확정한다. 이미 쓰인 ID나 검출 박스는 다른 쌍에 배정할 수 없다.
     rows, cols = np.nonzero(np.isfinite(costs))
     order = np.argsort(costs[rows, cols], kind="stable")
     used_rows, used_cols = set(), set()
@@ -100,7 +102,7 @@ def _iou_matrix(previous, current):
 
 
 def _motion_filter(center):
-    # Constant velocity: state [x, y, vx, vy], observation [x, y], dt = one frame.
+    # 한 프레임 동안 속도가 일정하다고 가정한다. 관측한 중심 (x, y)로 속도까지 추정한다.
     motion = cv2.KalmanFilter(4, 2)
     motion.transitionMatrix = np.array(
         [[1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0], [0, 0, 0, 1]], np.float32
@@ -155,7 +157,7 @@ class Tracker:
         centers = [(x + w // 2, y + h // 2) for x, y, w, h in boxes]
         previous = list(self._tracks.values())
         if self.method == "kalman":
-            # Advance every live filter even on frames without detections.
+            # 가려진 동안에도 위치를 예측해야 다시 나타난 물체를 예상 이동 경로에서 찾을 수 있다.
             positions = [track._motion.predict()[:2, 0] for track in previous]
         else:
             positions = [track.center for track in previous]
@@ -163,8 +165,10 @@ class Tracker:
         if previous and boxes:
             if self.method == "iou":
                 overlap = _iou_matrix([track.box for track in previous], boxes)
+                # 두 박스가 많이 겹칠수록 1 - IoU가 작아진다. 겹침이 부족한 쌍은 후보에서 뺀다.
                 costs = np.where(overlap >= self.min_iou, 1 - overlap, np.inf)
             else:
+                # 각 ID의 기준 위치와 현재 박스 중심 사이의 거리를 구하고, 너무 먼 쌍은 연결 후보에서 뺀다.
                 delta = np.asarray(positions)[:, None, :] - np.asarray(centers)[None, :, :]
                 distances = np.linalg.norm(delta, axis=2)
                 costs = np.where(distances <= self.max_distance, distances, np.inf)
@@ -184,6 +188,7 @@ class Tracker:
             observed_rows.add(row)
             observed_cols.add(col)
 
+        # 잠시 보이지 않는 ID는 재등장에 대비해 보존한다. 기본값에서는 13번째 연속 미검출 때 만료된다.
         for row, track in enumerate(previous):
             if row not in observed_rows:
                 track.missed += 1

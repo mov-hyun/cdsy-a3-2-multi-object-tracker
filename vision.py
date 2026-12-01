@@ -25,8 +25,9 @@ class MotionDetector:
 
     def detect(self, frame: np.ndarray) -> List[Tuple[int, int, int, int]]:
         mask = self.model.apply(frame, learningRate=self.learning_rate)
-        # MOG2 labels shadows 127 and foreground 255.
+        # MOG2 마스크에서 그림자는 127, 전경은 255다. 전경만 남겨 그림자가 별도 객체로 잡히는 일을 줄인다.
         _, mask = cv2.threshold(mask, 200, 255, cv2.THRESH_BINARY)
+        # 열림으로 작은 점 잡음을 걷어내고, 닫힘으로 물체 내부의 작은 틈을 메워 윤곽을 구한다.
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, self.open_kernel)
         mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, self.close_kernel)
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -35,7 +36,7 @@ class MotionDetector:
             if cv2.contourArea(contour) < self.min_area:
                 continue
             x, y, width, height = cv2.boundingRect(contour)
-            # Initialization and global lighting changes can mark the entire frame.
+            # 배경 학습 초기나 조명이 급변할 때 화면 대부분이 하나의 물체로 잡히는 경우를 거른다.
             if width * height <= 0.85 * mask.size:
                 boxes.append((x, y, width, height))
         return sorted(boxes)
@@ -86,7 +87,8 @@ class TargetMatcher:
         if descriptors is None or len(points) < 2:
             return result
 
-        # A descriptor in the frame supplies at most one correspondence.
+        # 가장 가까운 후보와 둘째 후보의 해밍 거리가 비슷하면 같은 무늬인지 구별하기 어렵다.
+        # 거리 비율을 통과한 후보 중 같은 장면 특징점에 몰린 대응은 가장 가까운 하나만 쓴다.
         by_scene_index = {}
         for nearest, runner_up in self.bf.knnMatch(self.descriptors, descriptors, k=2):
             if nearest.distance >= 0.75 * runner_up.distance:
@@ -101,12 +103,14 @@ class TargetMatcher:
 
         src = np.float32([self.reference_keypoints[m.queryIdx].pt for m in matches])
         dst = np.float32([points[m.trainIdx].pt for m in matches])
+        # 같은 평면 물체라면 대응점들이 하나의 원근 변환을 따라야 한다. RANSAC은 이 변환에 맞는 점 쌍을 찾는다.
         transform, mask = cv2.findHomography(src, dst, cv2.RANSAC, 3.0)
         if transform is None or mask is None:
             return result
         result.inliers = int(mask.sum())
         if result.inliers < max(8, 0.5 * len(matches)):
             return result
+        # 우연히 맞은 점들로 표적을 잘못 표시하지 않도록 등록 이미지의 네 모서리를 투영해 모양과 면적도 확인한다.
         polygon = cv2.perspectiveTransform(self.corners.reshape(-1, 1, 2), transform)
         if not np.isfinite(polygon).all() or not cv2.isContourConvex(polygon):
             return result

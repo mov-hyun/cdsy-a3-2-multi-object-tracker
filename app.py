@@ -46,6 +46,7 @@ class IntrusionZone:
         x0, y0, x1, y1 = self.rect
         inside = []
         entered = []
+        # 잠깐 가려진 ID도 기억해야 같은 객체가 구역 안에서 다시 보일 때 진입이 중복 기록되지 않는다.
         self.last_inside = {key: seen for key, seen in self.last_inside.items()
                             if frame_index - seen <= max_missed + 1}
         for track in tracks:
@@ -129,7 +130,7 @@ def run(args):
             cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
             window_open = True
             cv2.setMouseCallback(WINDOW, zone.mouse)
-            # Wayland has no window visibility query. Keyboard controls still work.
+            # Wayland에서는 창이 닫혔는지 조회할 수 없어 종료 키로 판단한다.
             can_query_visibility = getattr(cv2, "currentUIFramework", lambda: "")() != "WAYLAND"
         while True:
             tick = time.perf_counter()
@@ -141,6 +142,7 @@ def run(args):
                     if args.camera is not None:
                         raise ValueError("카메라 스트림이 중단되었습니다")
                     break
+                # 움직이는 영역에는 추적 ID를 붙이고, 등록 표적은 정지해 있어도 찾을 수 있도록 프레임 전체에서 검색한다.
                 tracks = tracker.update(detector.detect(frame))
                 match = matcher.match(frame)
                 inside, entries = zone.observe(tracks, processed, tracker.max_missed)
@@ -193,6 +195,7 @@ def run(args):
             if key == ord("p"):
                 paused = not paused
                 if not paused:
+                    # 멈춰 있던 시간이 재생 직후의 FPS를 떨어뜨리지 않도록 측정 기준을 다시 잡는다.
                     last_frame_time = period = None
             elif key == ord("s"):
                 args.artifacts.mkdir(parents=True, exist_ok=True)

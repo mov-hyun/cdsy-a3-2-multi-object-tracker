@@ -45,6 +45,7 @@ def annotate(badges, tracks):
     for badge in reversed(badges):
         box = badge.box
         if badge.name == "A" and overlap:
+            # B가 A 앞을 지나간다. A 면적의 절반 이상이 가려진 프레임은 A의 실패 집계에서 제외한다.
             fraction = intersection(box, badges[1].box) / (box[2] * box[3])
             if fraction >= 0.5:
                 identities[badge.name] = OCCLUDED
@@ -60,6 +61,7 @@ def annotate(badges, tracks):
         candidates.append((MISSING, 0))
         choices.append(candidates)
 
+    # 박스 하나가 두 표식의 정답으로 중복 집계되지 않도록 한다. 대응 개수가 같으면 IoU 합이 큰 조합을 택한다.
     best_score = (-1, -1.)
     for option in product(*choices):
         used = [identity for identity, _ in option if identity != MISSING]
@@ -81,7 +83,7 @@ def detail_tile(frame, tracks, badge, index):
     x, y, w, h = badge.box
     tile = crop[y-5:y+h+5, x-5:x+w+5].copy()
     tile = cv2.copyMakeBorder(tile, 0, 26, 0, 0, cv2.BORDER_CONSTANT)
-    # Print all physically intersecting detections without selecting an identity.
+    # 수동 판독자는 표식과 겹친 모든 검출 ID를 보고 실제로 어느 ID가 붙었는지 확인한다.
     nearby = [str(track.id) for track in tracks if intersection(track.box, badge.box)]
     cv2.putText(tile, ",".join(nearby) or "-", (2, tile.shape[0]-15),
                 cv2.FONT_HERSHEY_SIMPLEX, .34, (70, 255, 70), 1, cv2.LINE_AA)
@@ -142,7 +144,7 @@ def observe(condition, configurations, detail_dir):
 
 
 def panel(frame, tracks, index, event):
-    # Copy a crop of the decoded frame. The printed letters belong to the input.
+    # A·B 글자는 원본 영상에 그려진 표식이다. 그 위에 추적기의 박스와 ID를 그려 서로 대조한다.
     output = frame[42:161].copy()
     for track in tracks:
         x, y, w, h = track.box
@@ -175,6 +177,7 @@ def summarize(objects):
                 eligible += length
                 if identity == initial:
                     retained += length
+                # 10프레임 연속 누락부터 해당 구간 전체를 실패 한 건으로 센다.
                 if identity == MISSING and length >= 10:
                     failures += 1
                     notes.append(f"{name} 미검출 {start}~{end} ({length}f)")
@@ -183,7 +186,7 @@ def summarize(objects):
         crossing = [sample.frame for sample in observations if sample.overlap]
         if not crossing:
             continue
-        # Use only clearly separated before/after views to determine identity.
+        # 교차 직전에 5프레임 이상 유지된 ID를 기준으로 삼고, 분리 후 다른 ID가 5프레임 이상 이어지면 교체 한 건으로 센다.
         before = [sample for sample in observations if sample.frame < crossing[0]]
         after = [sample for sample in observations if sample.frame > crossing[-1]]
         previous = next((i for i, a, b in reversed(list(runs(before))) if i > 0 and b-a+1 >= 5), None)
