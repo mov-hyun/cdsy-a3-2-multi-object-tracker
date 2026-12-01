@@ -1,0 +1,37 @@
+코디세이 A3-2 | 동봉 데모 실제 실행 기록
+실행 시각 2026-12-01T22:40:53+09:00
+실행한 소스 커밋 f414b9e990d038de0a2f8bc28c4fa4ef86f355a2
+Python 3.12.16 | OpenCV 5.1.0 | NumPy 2.5.5 | Darwin arm64
+
+$ .venv/bin/python app.py --source assets/demo.mp4 --target assets/target.png --headless --output output/runtime-check.mp4
+처리 96프레임 | 표적 검출 65프레임 | 구역 진입 0건
+exit code: 0
+
+$ ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=width,height,r_frame_rate,nb_read_frames -of json assets/demo.mp4
+{
+    "streams": [
+        {
+            "width": 960,
+            "height": 440,
+            "r_frame_rate": "12/1",
+            "nb_read_frames": "96"
+        }
+    ]
+}
+exit code: 0
+
+$ ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=width,height,r_frame_rate,nb_read_frames -of json output/runtime-check.mp4
+{
+    "streams": [
+        {
+            "width": 960,
+            "height": 440,
+            "r_frame_rate": "12/1",
+            "nb_read_frames": "96"
+        }
+    ]
+}
+exit code: 0
+
+결과 영상 사본 docs/demo-overlay.mp4
+SHA-256 e4d801e85ce6179600d693328cf2c36c66d5d742aab1952668887d3d94a6c477
