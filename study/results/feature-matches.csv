@@ -1,0 +1,9 @@
+condition,reference_points,scene_points,ratio_matches,inliers,match_rate_pct,found,mean_corner_error_px
+front,974,1000,650,634,65.09,1,0.41
+rotate30,974,1000,445,431,44.25,1,0.55
+rotate60,974,1001,471,456,46.82,1,0.47
+cover30,974,1000,490,479,49.18,1,0.67
+cover50,974,927,239,216,22.18,1,1.26
+dim,974,1000,618,599,61.5,1,0.26
+glare,974,850,77,58,5.95,1,1.37
+absent,974,182,20,10,1.03,0,
